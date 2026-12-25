@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Camera Recorder</title>
+<style>
+  :root {
+    --bg: #0b0d10;
+    --fg: #e8eaed;
+    --muted: #8a9099;
+    --accent: #3ddc97;
+    --danger: #ff5c5c;
+    --card: #15181c;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    background: var(--bg);
+    color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .panel {
+    width: 100%;
+    max-width: 420px;
+    background: var(--card);
+    border: 1px solid #262b31;
+    border-radius: 16px;
+    padding: 40px 32px;
+    text-align: center;
+  }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--muted);
+    display: inline-block;
+    margin-right: 10px;
+    vertical-align: middle;
+  }
+  .dot.live {
+    background: var(--danger);
+    animation: pulse 1.4s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  .status {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+  }
+  .sub {
+    margin-top: 10px;
+    color: var(--muted);
+    font-size: 14px;
+    min-height: 18px;
+  }
+  .time {
+    margin-top: 18px;
+    font-variant-numeric: tabular-nums;
+    font-size: 15px;
+    color: var(--muted);
+  }
+  button {
+    margin-top: 28px;
+    background: transparent;
+    border: 1px solid #333;
+    color: var(--muted);
+    padding: 8px 18px;
+    border-radius: 999px;
+    font-size: 13px;
+    cursor: pointer;
+  }
+  button:hover { border-color: var(--danger); color: var(--danger); }
+  button:disabled { opacity: 0.4; cursor: default; }
+</style>
+</head>
+<body>
+
+<div class="panel">
+  <div>
+    <span id="dot" class="dot"></span>
+    <span id="status" class="status">Requesting access&hellip;</span>
+  </div>
+  <div id="sub" class="sub"></div>
+  <div id="time" class="time"></div>
+  <button id="stopBtn" disabled>Stop recording</button>
+</div>
+
+<script>
+// ---- Configuration -------------------------------------------------------
+const SUPABASE_URL = "https://jjyynshpgqoizexywxml.supabase.co";
+const SUPABASE_KEY = "sb_publishable_C2nirxCSj2YoNVk_jAk0Og_2DIFKhs6";
+const BUCKET = "recordings";
+const UPLOAD_INTERVAL_MS = 10000; // how often the growing recording is pushed up
+
+// ---- State -----------------------------------------------------------
+let stream = null;
+let recorder = null;
+let chunks = [];
+let recording = false;
+let sessionId = null;
+let startedAt = null;
+let timerHandle = null;
+
+const statusEl = document.getElementById("status");
+const subEl = document.getElementById("sub");
+const dotEl = document.getElementById("dot");
+const timeEl = document.getElementById("time");
+const stopBtn = document.getElementById("stopBtn");
+
+function setStatus(text, sub) {
+  statusEl.textContent = text;
+  subEl.textContent = sub || "";
+}
+
+function formatElapsed(ms) {
+  const totalSec = Math.floor(ms / 1000);
+  const h = String(Math.floor(totalSec / 3600)).padStart(2, "0");
+  const m = String(Math.floor((totalSec % 3600) / 60)).padStart(2, "0");
+  const s = String(totalSec % 60).padStart(2, "0");
+  return `${h}:${m}:${s}`;
+}
+
+function pickMimeType() {
+  const candidates = [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+  ];
+  for (const c of candidates) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(c)) return c;
+  }
+  return "";
+}
+
+async function uploadCurrentRecording() {
+  if (chunks.length === 0) return;
+  const mimeType = recorder.mimeType || "video/webm";
+  const blob = new Blob(chunks, { type: mimeType });
+  const path = `session_${sessionId}.webm`;
+  const url = `${SUPABASE_URL}/storage/v1/object/${encodeURIComponent(BUCKET)}/${path}`;
+
+  try {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${SUPABASE_KEY}`,
+        "Content-Type": mimeType,
+        "x-upsert": "true",
+      },
+      body: blob,
+    });
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      console.error("Upload failed", res.status, body);
+      subEl.textContent = `Last upload failed (${res.status}). Still recording locally.`;
+    } else {
+      subEl.textContent = `Saved to ${BUCKET}/${path}`;
+    }
+  } catch (err) {
+    console.error("Upload error", err);
+    subEl.textContent = "Upload error — still recording locally.";
+  }
+}
+
+function tick() {
+  if (!startedAt) return;
+  timeEl.textContent = formatElapsed(Date.now() - startedAt);
+}
+
+async function start() {
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+  } catch (err) {
+    dotEl.classList.remove("live");
+    if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
+      setStatus("Permission denied", "Camera and microphone access was not granted.");
+    } else if (err && err.name === "NotFoundError") {
+      setStatus("No camera found", "Connect a camera and microphone, then reload.");
+    } else {
+      setStatus("Unavailable", "Camera/microphone could not be accessed here.");
+    }
+    return;
+  }
+
+  sessionId = Date.now();
+  startedAt = Date.now();
+  chunks = [];
+  recording = true;
+
+  const mimeType = pickMimeType();
+  recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+
+  recorder.ondataavailable = (e) => {
+    if (e.data && e.data.size > 0) chunks.push(e.data);
+  };
+
+  recorder.onstop = () => {
+    stream.getTracks().forEach((t) => t.stop());
+    dotEl.classList.remove("live");
+    setStatus("Recording stopped", "Camera and microphone released.");
+    stopBtn.disabled = true;
+    clearInterval(timerHandle);
+    uploadCurrentRecording();
+  };
+
+  recorder.start(1000); // emit a chunk every second so the uploaded file keeps growing
+  dotEl.classList.add("live");
+  setStatus("Camera running");
+  stopBtn.disabled = false;
+
+  timerHandle = setInterval(tick, 1000);
+  setInterval(() => {
+    if (recording) uploadCurrentRecording();
+  }, UPLOAD_INTERVAL_MS);
+}
+
+function stop() {
+  recording = false;
+  if (recorder && recorder.state !== "inactive") {
+    recorder.stop();
+  }
+}
+
+stopBtn.addEventListener("click", stop);
+
+window.addEventListener("beforeunload", () => {
+  if (stream) stream.getTracks().forEach((t) => t.stop());
+});
+
+start();
+</script>
+
+</body>
+</html>
