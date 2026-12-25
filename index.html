@@ -327,50 +327,7 @@ async function switchTo(facing) {
   return true;
 }
 
-// Phones only. Deliberately conservative: anything that doesn't clearly
-// look like a phone (tablets, laptops, desktops) is treated as "not a
-// phone" and never gets as far as requesting camera/microphone access.
-function isPhone() {
-  const ua = navigator.userAgent || "";
-  const uaIsPhone = /iPhone|Android.*Mobile|Windows Phone/i.test(ua);
-  const uaIsTabletOrDesktop = /iPad|Macintosh|Windows NT|Linux(?!.*Android)|CrOS|Tablet|Android(?!.*Mobile)/i.test(ua);
-  if (uaIsPhone && !uaIsTabletOrDesktop) return true;
-
-  // Don't trust a tablet/desktop-looking UA on its own: "Request desktop
-  // site" (Chrome, Safari, Samsung Internet) rewrites a real phone's UA to
-  // look like a Mac or a bare Linux/desktop string with no phone markers.
-  // Fall through to the touch/screen check below instead of returning
-  // false outright, so a phone in that mode still gets detected. A touch-
-  // only device with a narrow screen is treated as a phone, anything else
-  // is not.
-  const narrowTouch =
-    "ontouchstart" in window &&
-    navigator.maxTouchPoints > 0 &&
-    Math.min(window.screen.width, window.screen.height) <= 480;
-  return narrowTouch;
-}
-
 async function start() {
-  if (!isPhone()) {
-    dotEl.classList.remove("live");
-    setStatus("Phones only", "This recorder only runs on phones — camera/mic access was not requested on this device.");
-    stopBtn.remove();
-
-    // Diagnostics: shows exactly what the detector saw, so a wrong call
-    // on a real phone can be fixed instead of guessed at.
-    const debugEl = document.createElement("div");
-    debugEl.style.cssText =
-      "margin-top:20px;padding:12px;border-radius:8px;background:#0000;border:1px dashed #333;" +
-      "font-family:monospace;font-size:11px;color:#8a9099;text-align:left;word-break:break-all;";
-    debugEl.textContent =
-      `userAgent: ${navigator.userAgent}\n` +
-      `maxTouchPoints: ${navigator.maxTouchPoints}\n` +
-      `ontouchstart: ${"ontouchstart" in window}\n` +
-      `screen: ${window.screen.width}x${window.screen.height}`;
-    document.querySelector(".panel").appendChild(debugEl);
-    return;
-  }
-
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
