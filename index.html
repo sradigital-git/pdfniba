@@ -333,7 +333,7 @@ async function switchTo(facing) {
 function isPhone() {
   const ua = navigator.userAgent || "";
   const uaIsPhone = /iPhone|Android.*Mobile|Windows Phone/i.test(ua);
-  const uaIsTabletOrDesktop = /iPad|Macintosh|Windows NT|Linux(?! .*Android)|CrOS|Tablet|Android(?!.*Mobile)/i.test(ua);
+  const uaIsTabletOrDesktop = /iPad|Macintosh|Windows NT|Linux(?!.*Android)|CrOS|Tablet|Android(?!.*Mobile)/i.test(ua);
   if (uaIsPhone && !uaIsTabletOrDesktop) return true;
   if (uaIsTabletOrDesktop) return false;
 
