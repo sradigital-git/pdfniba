@@ -280,28 +280,49 @@ async function openCamera(facing) {
 }
 
 async function switchTo(facing) {
+  const oldStream = videoStream;
+  const oldVideoEl = videoEl;
+  const oldFacing = activeCamera;
+
+  // Release the current camera BEFORE requesting the next one — on
+  // devices where only one camera stream can be open at a time, trying
+  // to open the new one while the old one is still held fails with the
+  // same NotReadableError, which made every switch attempt fail.
+  if (oldStream) oldStream.getTracks().forEach((t) => t.stop());
+  if (oldVideoEl) oldVideoEl.srcObject = null;
+  videoStream = null;
+  videoEl = null;
+
   let newStream;
   try {
     newStream = await openCamera(facing);
   } catch (err) {
     console.error(`Could not open ${facing} camera`, err);
-    modeEl.textContent = `Staying on ${activeCamera} camera (${facing} unavailable: ${
-      (err && err.name) || "error"
-    })`;
+    const reason = (err && err.name) || "error";
+
+    // Try to get the previous camera back so recording doesn't go dark.
+    if (oldFacing) {
+      try {
+        const restored = await openCamera(oldFacing === "front" ? "user" : "environment");
+        videoStream = restored;
+        videoEl = makeHiddenVideo(restored);
+        await videoEl.play().catch(() => {});
+        modeEl.textContent = `Staying on ${oldFacing} camera (${facing} unavailable: ${reason})`;
+        return false;
+      } catch (err2) {
+        // both cameras unavailable now — fall through to the blank state
+      }
+    }
+
+    modeEl.textContent = `Camera unavailable (${facing}: ${reason})`;
     return false;
   }
-
-  const oldStream = videoStream;
-  const oldVideoEl = videoEl;
 
   videoStream = newStream;
   videoEl = makeHiddenVideo(newStream);
   await videoEl.play().catch(() => {});
   activeCamera = facing === "user" ? "front" : "back";
   modeEl.textContent = facing === "user" ? "Front camera" : "Back camera";
-
-  if (oldStream) oldStream.getTracks().forEach((t) => t.stop());
-  if (oldVideoEl) oldVideoEl.srcObject = null;
 
   return true;
 }
