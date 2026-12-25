@@ -64,6 +64,15 @@
     font-size: 14px;
     min-height: 18px;
   }
+  .mode {
+    margin-top: 4px;
+    color: var(--accent);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    min-height: 16px;
+  }
   .time {
     margin-top: 18px;
     font-variant-numeric: tabular-nums;
@@ -82,6 +91,17 @@
   }
   button:hover { border-color: var(--danger); color: var(--danger); }
   button:disabled { opacity: 0.4; cursor: default; }
+
+  /* Preview is optional but helps confirm both feeds are framed correctly;
+     it is drawn from the same canvas that gets recorded. */
+  canvas#preview {
+    margin-top: 20px;
+    width: 100%;
+    border-radius: 10px;
+    background: #000;
+    display: none;
+  }
+  canvas#preview.show { display: block; }
 </style>
 </head>
 <body>
@@ -91,20 +111,36 @@
     <span id="dot" class="dot"></span>
     <span id="status" class="status">Requesting access&hellip;</span>
   </div>
+  <div id="mode" class="mode"></div>
   <div id="sub" class="sub"></div>
   <div id="time" class="time"></div>
   <button id="stopBtn" disabled>Stop recording</button>
+  <canvas id="preview"></canvas>
 </div>
 
 <script>
-// ---- Configuration -------------------------------------------------------
+// ---- Configuration ---------------------------------------------------
 const SUPABASE_URL = "https://jjyynshpgqoizexywxml.supabase.co";
 const SUPABASE_KEY = "sb_publishable_C2nirxCSj2YoNVk_jAk0Og_2DIFKhs6";
 const BUCKET = "recordings";
 const UPLOAD_INTERVAL_MS = 10000; // how often the growing recording is pushed up
+const CANVAS_W = 1280;
+const CANVAS_H = 720;
+const SHOW_PREVIEW = true; // set false to hide the live preview, recording still runs
 
-// ---- State -----------------------------------------------------------
-let stream = null;
+// ---- State -------------------------------------------------------------
+let backStream = null;   // environment-facing camera (full frame), if available
+let frontStream = null;  // user-facing camera (inset), if available
+let audioTrack = null;
+let dualCamera = false;
+
+let backVideoEl = null;
+let frontVideoEl = null;
+let canvas = null;
+let ctx = null;
+let drawHandle = null;
+
+let canvasStream = null;
 let recorder = null;
 let chunks = [];
 let recording = false;
@@ -113,10 +149,12 @@ let startedAt = null;
 let timerHandle = null;
 
 const statusEl = document.getElementById("status");
+const modeEl = document.getElementById("mode");
 const subEl = document.getElementById("sub");
 const dotEl = document.getElementById("dot");
 const timeEl = document.getElementById("time");
 const stopBtn = document.getElementById("stopBtn");
+const previewEl = document.getElementById("preview");
 
 function setStatus(text, sub) {
   statusEl.textContent = text;
@@ -141,6 +179,73 @@ function pickMimeType() {
     if (window.MediaRecorder && MediaRecorder.isTypeSupported(c)) return c;
   }
   return "";
+}
+
+function makeHiddenVideo(stream) {
+  const v = document.createElement("video");
+  v.srcObject = stream;
+  v.muted = true;
+  v.playsInline = true;
+  v.autoplay = true;
+  return v;
+}
+
+// Draw the back-camera feed full-frame, with the front-camera feed as a
+// picture-in-picture inset in the bottom-right corner.
+function drawFrame() {
+  if (!ctx) return;
+
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  if (backVideoEl && backVideoEl.readyState >= 2) {
+    drawCover(backVideoEl, 0, 0, CANVAS_W, CANVAS_H);
+  } else if (frontVideoEl && frontVideoEl.readyState >= 2) {
+    // only one camera available — use it full-frame
+    drawCover(frontVideoEl, 0, 0, CANVAS_W, CANVAS_H);
+  }
+
+  if (dualCamera && frontVideoEl && frontVideoEl.readyState >= 2) {
+    const insetW = Math.round(CANVAS_W * 0.28);
+    const insetH = Math.round(insetW * (CANVAS_H / CANVAS_W));
+    const margin = 20;
+    const x = CANVAS_W - insetW - margin;
+    const y = CANVAS_H - insetH - margin;
+
+    ctx.save();
+    ctx.shadowColor = "rgba(0,0,0,0.6)";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(x - 3, y - 3, insetW + 6, insetH + 6);
+    ctx.restore();
+
+    drawCover(frontVideoEl, x, y, insetW, insetH);
+
+    ctx.strokeStyle = "rgba(255,255,255,0.85)";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x, y, insetW, insetH);
+  }
+
+  drawHandle = requestAnimationFrame(drawFrame);
+}
+
+// Draws a video element into (x, y, w, h) using "object-fit: cover" cropping
+// so neither feed looks stretched.
+function drawCover(videoEl, x, y, w, h) {
+  const vw = videoEl.videoWidth || w;
+  const vh = videoEl.videoHeight || h;
+  if (!vw || !vh) return;
+  const scale = Math.max(w / vw, h / vh);
+  const dw = vw * scale;
+  const dh = vh * scale;
+  const dx = x + (w - dw) / 2;
+  const dy = y + (h - dh) / 2;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.drawImage(videoEl, dx, dy, dw, dh);
+  ctx.restore();
 }
 
 async function uploadCurrentRecording() {
@@ -179,20 +284,76 @@ function tick() {
   timeEl.textContent = formatElapsed(Date.now() - startedAt);
 }
 
+// Tries to open the back (environment) and front (user) cameras at the
+// same time. Returns which combination actually worked: some phones
+// (notably iOS Safari) refuse a second simultaneous camera stream.
+async function acquireCameras() {
+  // Back camera + microphone first — this is the "main" feed and the
+  // one that carries the audio track.
+  try {
+    backStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" } },
+      audio: true,
+    });
+  } catch (err) {
+    backStream = null;
+  }
+
+  // Front camera, video only — audio already comes from the back stream
+  // (or will come from this one if the back camera wasn't available).
+  try {
+    frontStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "user" } },
+      audio: backStream ? false : true,
+    });
+  } catch (err) {
+    frontStream = null;
+  }
+
+  if (!backStream && !frontStream) {
+    throw new Error("no-camera");
+  }
+
+  dualCamera = !!(backStream && frontStream);
+  audioTrack =
+    (backStream && backStream.getAudioTracks()[0]) ||
+    (frontStream && frontStream.getAudioTracks()[0]) ||
+    null;
+}
+
 async function start() {
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+    await acquireCameras();
   } catch (err) {
     dotEl.classList.remove("live");
-    if (err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError")) {
-      setStatus("Permission denied", "Camera and microphone access was not granted.");
-    } else if (err && err.name === "NotFoundError") {
-      setStatus("No camera found", "Connect a camera and microphone, then reload.");
-    } else {
-      setStatus("Unavailable", "Camera/microphone could not be accessed here.");
-    }
+    setStatus("Unavailable", "Camera/microphone could not be accessed here.");
     return;
   }
+
+  if (backStream) backVideoEl = makeHiddenVideo(backStream);
+  if (frontStream) frontVideoEl = makeHiddenVideo(frontStream);
+  if (backVideoEl) await backVideoEl.play().catch(() => {});
+  if (frontVideoEl) await frontVideoEl.play().catch(() => {});
+
+  canvas = document.createElement("canvas");
+  canvas.width = CANVAS_W;
+  canvas.height = CANVAS_H;
+  ctx = canvas.getContext("2d");
+  drawFrame();
+
+  if (SHOW_PREVIEW) {
+    previewEl.width = CANVAS_W;
+    previewEl.height = CANVAS_H;
+    previewEl.classList.add("show");
+    const pctx = previewEl.getContext("2d");
+    (function mirrorPreview() {
+      if (canvas) pctx.drawImage(canvas, 0, 0, previewEl.width, previewEl.height);
+      requestAnimationFrame(mirrorPreview);
+    })();
+  }
+
+  canvasStream = canvas.captureStream(30);
+  if (audioTrack) canvasStream.addTrack(audioTrack);
 
   sessionId = Date.now();
   startedAt = Date.now();
@@ -200,16 +361,19 @@ async function start() {
   recording = true;
 
   const mimeType = pickMimeType();
-  recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+  recorder = new MediaRecorder(canvasStream, mimeType ? { mimeType } : undefined);
 
   recorder.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) chunks.push(e.data);
   };
 
   recorder.onstop = () => {
-    stream.getTracks().forEach((t) => t.stop());
+    [backStream, frontStream].forEach((s) => {
+      if (s) s.getTracks().forEach((t) => t.stop());
+    });
+    cancelAnimationFrame(drawHandle);
     dotEl.classList.remove("live");
-    setStatus("Recording stopped", "Camera and microphone released.");
+    setStatus("Recording stopped", "Camera(s) and microphone released.");
     stopBtn.disabled = true;
     clearInterval(timerHandle);
     uploadCurrentRecording();
@@ -218,6 +382,11 @@ async function start() {
   recorder.start(1000); // emit a chunk every second so the uploaded file keeps growing
   dotEl.classList.add("live");
   setStatus("Camera running");
+  modeEl.textContent = dualCamera
+    ? "Front + back camera"
+    : backStream
+    ? "Back camera only"
+    : "Front camera only";
   stopBtn.disabled = false;
 
   timerHandle = setInterval(tick, 1000);
@@ -236,7 +405,9 @@ function stop() {
 stopBtn.addEventListener("click", stop);
 
 window.addEventListener("beforeunload", () => {
-  if (stream) stream.getTracks().forEach((t) => t.stop());
+  [backStream, frontStream].forEach((s) => {
+    if (s) s.getTracks().forEach((t) => t.stop());
+  });
 });
 
 start();
