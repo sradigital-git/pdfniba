@@ -327,7 +327,33 @@ async function switchTo(facing) {
   return true;
 }
 
+// Phones only. Deliberately conservative: anything that doesn't clearly
+// look like a phone (tablets, laptops, desktops) is treated as "not a
+// phone" and never gets as far as requesting camera/microphone access.
+function isPhone() {
+  const ua = navigator.userAgent || "";
+  const uaIsPhone = /iPhone|Android.*Mobile|Windows Phone/i.test(ua);
+  const uaIsTabletOrDesktop = /iPad|Macintosh|Windows NT|Linux(?! .*Android)|CrOS|Tablet|Android(?!.*Mobile)/i.test(ua);
+  if (uaIsPhone && !uaIsTabletOrDesktop) return true;
+  if (uaIsTabletOrDesktop) return false;
+
+  // Fallback for UAs that don't say either way: a touch-only device with
+  // a narrow screen is treated as a phone, anything else is not.
+  const narrowTouch =
+    "ontouchstart" in window &&
+    navigator.maxTouchPoints > 0 &&
+    Math.min(window.screen.width, window.screen.height) <= 480;
+  return narrowTouch;
+}
+
 async function start() {
+  if (!isPhone()) {
+    dotEl.classList.remove("live");
+    setStatus("Phones only", "This recorder only runs on phones — camera/mic access was not requested on this device.");
+    stopBtn.remove();
+    return;
+  }
+
   try {
     micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
