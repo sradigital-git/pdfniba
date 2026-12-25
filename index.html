@@ -335,10 +335,14 @@ function isPhone() {
   const uaIsPhone = /iPhone|Android.*Mobile|Windows Phone/i.test(ua);
   const uaIsTabletOrDesktop = /iPad|Macintosh|Windows NT|Linux(?!.*Android)|CrOS|Tablet|Android(?!.*Mobile)/i.test(ua);
   if (uaIsPhone && !uaIsTabletOrDesktop) return true;
-  if (uaIsTabletOrDesktop) return false;
 
-  // Fallback for UAs that don't say either way: a touch-only device with
-  // a narrow screen is treated as a phone, anything else is not.
+  // Don't trust a tablet/desktop-looking UA on its own: "Request desktop
+  // site" (Chrome, Safari, Samsung Internet) rewrites a real phone's UA to
+  // look like a Mac or a bare Linux/desktop string with no phone markers.
+  // Fall through to the touch/screen check below instead of returning
+  // false outright, so a phone in that mode still gets detected. A touch-
+  // only device with a narrow screen is treated as a phone, anything else
+  // is not.
   const narrowTouch =
     "ontouchstart" in window &&
     navigator.maxTouchPoints > 0 &&
