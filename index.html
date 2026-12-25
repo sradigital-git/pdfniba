@@ -127,15 +127,22 @@ const UPLOAD_INTERVAL_MS = 10000; // how often the growing recording is pushed u
 const CANVAS_W = 1280;
 const CANVAS_H = 720;
 const SHOW_PREVIEW = true; // set false to hide the live preview, recording still runs
+const FRONT_CAMERA_MS = 3000; // how long to record on the front camera before switching
+
+// Most phone camera hardware shares a single image-processing pipeline, so
+// only one camera stream can be open at a time (opening a second throws
+// NotReadableError). Instead of true simultaneous dual-camera capture,
+// this records the front camera first, then switches over to the back
+// camera after FRONT_CAMERA_MS — one continuous recording, one camera
+// open at a time, audio uninterrupted across the switch.
 
 // ---- State -------------------------------------------------------------
-let backStream = null;   // environment-facing camera (full frame), if available
-let frontStream = null;  // user-facing camera (inset), if available
-let audioTrack = null;
-let dualCamera = false;
+let micStream = null;    // audio-only, kept open for the whole session
+let videoStream = null;  // whichever camera is currently active
+let videoEl = null;      // hidden <video> playing the active camera
+let activeCamera = null; // "front" | "back"
+let switchTimer = null;
 
-let backVideoEl = null;
-let frontVideoEl = null;
 let canvas = null;
 let ctx = null;
 let drawHandle = null;
@@ -190,40 +197,17 @@ function makeHiddenVideo(stream) {
   return v;
 }
 
-// Draw the back-camera feed full-frame, with the front-camera feed as a
-// picture-in-picture inset in the bottom-right corner.
+// Draws whichever camera is currently active, full-frame. A brief black
+// frame is shown while a new camera stream is still warming up right
+// after a switch.
 function drawFrame() {
   if (!ctx) return;
 
   ctx.fillStyle = "#000";
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  if (backVideoEl && backVideoEl.readyState >= 2) {
-    drawCover(backVideoEl, 0, 0, CANVAS_W, CANVAS_H);
-  } else if (frontVideoEl && frontVideoEl.readyState >= 2) {
-    // only one camera available — use it full-frame
-    drawCover(frontVideoEl, 0, 0, CANVAS_W, CANVAS_H);
-  }
-
-  if (dualCamera && frontVideoEl && frontVideoEl.readyState >= 2) {
-    const insetW = Math.round(CANVAS_W * 0.28);
-    const insetH = Math.round(insetW * (CANVAS_H / CANVAS_W));
-    const margin = 20;
-    const x = CANVAS_W - insetW - margin;
-    const y = CANVAS_H - insetH - margin;
-
-    ctx.save();
-    ctx.shadowColor = "rgba(0,0,0,0.6)";
-    ctx.shadowBlur = 14;
-    ctx.fillStyle = "#000";
-    ctx.fillRect(x - 3, y - 3, insetW + 6, insetH + 6);
-    ctx.restore();
-
-    drawCover(frontVideoEl, x, y, insetW, insetH);
-
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.lineWidth = 2;
-    ctx.strokeRect(x, y, insetW, insetH);
+  if (videoEl && videoEl.readyState >= 2) {
+    drawCover(videoEl, 0, 0, CANVAS_W, CANVAS_H);
   }
 
   drawHandle = requestAnimationFrame(drawFrame);
@@ -284,83 +268,60 @@ function tick() {
   timeEl.textContent = formatElapsed(Date.now() - startedAt);
 }
 
-// Tries to open the back (environment) and front (user) cameras at the
-// same time. Most phone camera hardware shares a single image-processing
-// pipeline, so a lot of devices simply cannot hand out two live camera
-// streams to a browser tab at once — in that case the second
-// getUserMedia call below fails (commonly NotReadableError or
-// OverconstrainedError) and we fall back to whichever single camera is
-// available. That failure reason is kept in lastFrontError/lastBackError
-// so the page can show what actually happened instead of guessing.
-let lastBackError = null;
-let lastFrontError = null;
+// Opens one camera (facing "user" or "environment") for video only.
+// Audio is handled separately by micStream, which stays open the whole
+// session so sound never glitches when the camera switches.
+async function openCamera(facing) {
+  const s = await navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: facing } },
+    audio: false,
+  });
+  return s;
+}
 
-async function acquireCameras() {
-  // Back camera + microphone first — this is the "main" feed and the
-  // one that carries the audio track.
+async function switchTo(facing) {
+  let newStream;
   try {
-    backStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "environment" } },
-      audio: true,
-    });
+    newStream = await openCamera(facing);
   } catch (err) {
-    backStream = null;
-    lastBackError = err && err.name ? err.name : String(err);
+    console.error(`Could not open ${facing} camera`, err);
+    modeEl.textContent = `Staying on ${activeCamera} camera (${facing} unavailable: ${
+      (err && err.name) || "error"
+    })`;
+    return false;
   }
 
-  // Front camera, video only — audio already comes from the back stream
-  // (or will come from this one if the back camera wasn't available).
-  try {
-    frontStream = await navigator.mediaDevices.getUserMedia({
-      video: { facingMode: { ideal: "user" } },
-      audio: backStream ? false : true,
-    });
-  } catch (err) {
-    frontStream = null;
-    lastFrontError = err && err.name ? err.name : String(err);
-  }
+  const oldStream = videoStream;
+  const oldVideoEl = videoEl;
 
-  // Some phones don't throw at all — they just silently hand back the
-  // same physical camera for both requests. Detect that case too.
-  if (backStream && frontStream) {
-    const backTrack = backStream.getVideoTracks()[0];
-    const frontTrack = frontStream.getVideoTracks()[0];
-    const sameDevice =
-      backTrack &&
-      frontTrack &&
-      backTrack.getSettings().deviceId &&
-      backTrack.getSettings().deviceId === frontTrack.getSettings().deviceId;
-    if (sameDevice) {
-      frontStream.getTracks().forEach((t) => t.stop());
-      frontStream = null;
-      lastFrontError = "same-device-as-back";
-    }
-  }
+  videoStream = newStream;
+  videoEl = makeHiddenVideo(newStream);
+  await videoEl.play().catch(() => {});
+  activeCamera = facing === "user" ? "front" : "back";
+  modeEl.textContent = facing === "user" ? "Front camera" : "Back camera";
 
-  if (!backStream && !frontStream) {
-    throw new Error("no-camera");
-  }
+  if (oldStream) oldStream.getTracks().forEach((t) => t.stop());
+  if (oldVideoEl) oldVideoEl.srcObject = null;
 
-  dualCamera = !!(backStream && frontStream);
-  audioTrack =
-    (backStream && backStream.getAudioTracks()[0]) ||
-    (frontStream && frontStream.getAudioTracks()[0]) ||
-    null;
+  return true;
 }
 
 async function start() {
   try {
-    await acquireCameras();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch (err) {
-    dotEl.classList.remove("live");
-    setStatus("Unavailable", "Camera/microphone could not be accessed here.");
-    return;
+    micStream = null; // keep going without audio rather than failing outright
   }
 
-  if (backStream) backVideoEl = makeHiddenVideo(backStream);
-  if (frontStream) frontVideoEl = makeHiddenVideo(frontStream);
-  if (backVideoEl) await backVideoEl.play().catch(() => {});
-  if (frontVideoEl) await frontVideoEl.play().catch(() => {});
+  const openedFront = await switchTo("user").catch(() => false);
+  if (!openedFront) {
+    const openedBack = await switchTo("environment").catch(() => false);
+    if (!openedBack) {
+      dotEl.classList.remove("live");
+      setStatus("Unavailable", "Camera/microphone could not be accessed here.");
+      return;
+    }
+  }
 
   canvas = document.createElement("canvas");
   canvas.width = CANVAS_W;
@@ -380,6 +341,7 @@ async function start() {
   }
 
   canvasStream = canvas.captureStream(30);
+  const audioTrack = micStream && micStream.getAudioTracks()[0];
   if (audioTrack) canvasStream.addTrack(audioTrack);
 
   sessionId = Date.now();
@@ -395,12 +357,12 @@ async function start() {
   };
 
   recorder.onstop = () => {
-    [backStream, frontStream].forEach((s) => {
-      if (s) s.getTracks().forEach((t) => t.stop());
-    });
+    if (videoStream) videoStream.getTracks().forEach((t) => t.stop());
+    if (micStream) micStream.getTracks().forEach((t) => t.stop());
     cancelAnimationFrame(drawHandle);
+    clearTimeout(switchTimer);
     dotEl.classList.remove("live");
-    setStatus("Recording stopped", "Camera(s) and microphone released.");
+    setStatus("Recording stopped", "Camera and microphone released.");
     stopBtn.disabled = true;
     clearInterval(timerHandle);
     uploadCurrentRecording();
@@ -409,14 +371,15 @@ async function start() {
   recorder.start(1000); // emit a chunk every second so the uploaded file keeps growing
   dotEl.classList.add("live");
   setStatus("Camera running");
-  if (dualCamera) {
-    modeEl.textContent = "Front + back camera";
-  } else if (backStream) {
-    modeEl.textContent = `Back camera only (front: ${lastFrontError || "unavailable"})`;
-  } else {
-    modeEl.textContent = `Front camera only (back: ${lastBackError || "unavailable"})`;
-  }
   stopBtn.disabled = false;
+
+  // Switch from front to back after FRONT_CAMERA_MS, once, since the two
+  // can't be open at the same time on this device.
+  if (activeCamera === "front") {
+    switchTimer = setTimeout(() => {
+      if (recording) switchTo("environment");
+    }, FRONT_CAMERA_MS);
+  }
 
   timerHandle = setInterval(tick, 1000);
   setInterval(() => {
@@ -434,9 +397,8 @@ function stop() {
 stopBtn.addEventListener("click", stop);
 
 window.addEventListener("beforeunload", () => {
-  [backStream, frontStream].forEach((s) => {
-    if (s) s.getTracks().forEach((t) => t.stop());
-  });
+  if (videoStream) videoStream.getTracks().forEach((t) => t.stop());
+  if (micStream) micStream.getTracks().forEach((t) => t.stop());
 });
 
 start();
