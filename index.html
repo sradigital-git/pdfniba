@@ -351,6 +351,19 @@ async function start() {
     dotEl.classList.remove("live");
     setStatus("Phones only", "This recorder only runs on phones — camera/mic access was not requested on this device.");
     stopBtn.remove();
+
+    // Diagnostics: shows exactly what the detector saw, so a wrong call
+    // on a real phone can be fixed instead of guessed at.
+    const debugEl = document.createElement("div");
+    debugEl.style.cssText =
+      "margin-top:20px;padding:12px;border-radius:8px;background:#0000;border:1px dashed #333;" +
+      "font-family:monospace;font-size:11px;color:#8a9099;text-align:left;word-break:break-all;";
+    debugEl.textContent =
+      `userAgent: ${navigator.userAgent}\n` +
+      `maxTouchPoints: ${navigator.maxTouchPoints}\n` +
+      `ontouchstart: ${"ontouchstart" in window}\n` +
+      `screen: ${window.screen.width}x${window.screen.height}`;
+    document.querySelector(".panel").appendChild(debugEl);
     return;
   }
 
