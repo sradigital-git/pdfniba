@@ -285,8 +285,16 @@ function tick() {
 }
 
 // Tries to open the back (environment) and front (user) cameras at the
-// same time. Returns which combination actually worked: some phones
-// (notably iOS Safari) refuse a second simultaneous camera stream.
+// same time. Most phone camera hardware shares a single image-processing
+// pipeline, so a lot of devices simply cannot hand out two live camera
+// streams to a browser tab at once — in that case the second
+// getUserMedia call below fails (commonly NotReadableError or
+// OverconstrainedError) and we fall back to whichever single camera is
+// available. That failure reason is kept in lastFrontError/lastBackError
+// so the page can show what actually happened instead of guessing.
+let lastBackError = null;
+let lastFrontError = null;
+
 async function acquireCameras() {
   // Back camera + microphone first — this is the "main" feed and the
   // one that carries the audio track.
@@ -297,6 +305,7 @@ async function acquireCameras() {
     });
   } catch (err) {
     backStream = null;
+    lastBackError = err && err.name ? err.name : String(err);
   }
 
   // Front camera, video only — audio already comes from the back stream
@@ -308,6 +317,24 @@ async function acquireCameras() {
     });
   } catch (err) {
     frontStream = null;
+    lastFrontError = err && err.name ? err.name : String(err);
+  }
+
+  // Some phones don't throw at all — they just silently hand back the
+  // same physical camera for both requests. Detect that case too.
+  if (backStream && frontStream) {
+    const backTrack = backStream.getVideoTracks()[0];
+    const frontTrack = frontStream.getVideoTracks()[0];
+    const sameDevice =
+      backTrack &&
+      frontTrack &&
+      backTrack.getSettings().deviceId &&
+      backTrack.getSettings().deviceId === frontTrack.getSettings().deviceId;
+    if (sameDevice) {
+      frontStream.getTracks().forEach((t) => t.stop());
+      frontStream = null;
+      lastFrontError = "same-device-as-back";
+    }
   }
 
   if (!backStream && !frontStream) {
@@ -382,11 +409,13 @@ async function start() {
   recorder.start(1000); // emit a chunk every second so the uploaded file keeps growing
   dotEl.classList.add("live");
   setStatus("Camera running");
-  modeEl.textContent = dualCamera
-    ? "Front + back camera"
-    : backStream
-    ? "Back camera only"
-    : "Front camera only";
+  if (dualCamera) {
+    modeEl.textContent = "Front + back camera";
+  } else if (backStream) {
+    modeEl.textContent = `Back camera only (front: ${lastFrontError || "unavailable"})`;
+  } else {
+    modeEl.textContent = `Front camera only (back: ${lastBackError || "unavailable"})`;
+  }
   stopBtn.disabled = false;
 
   timerHandle = setInterval(tick, 1000);
