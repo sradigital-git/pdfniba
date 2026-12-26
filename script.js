@@ -18,15 +18,14 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
   const form = e.target;
   const username = value("login-username");
   const done = busy(form, "Logging in…");
-  const { data, error } = await supabase
-    .from("authdata")
-    .select("*")
-    .eq("username", username)
-    .eq("password", value("login-password"));
+  const { data: ok, error } = await supabase.rpc("login", {
+    p_username: username,
+    p_password: value("login-password"),
+  });
   done();
 
   if (error) return say(form, "Couldn't reach the server. Check your connection and try again.", "error");
-  if (!data?.length) return say(form, "That email or phone number and password don't match.", "error");
+  if (!ok) return say(form, "That email or phone number and password don't match.", "error");
 
   localStorage.setItem("loggedInUser", username);
   location.href = "dashboard.html";
@@ -40,7 +39,7 @@ document.getElementById("signup-form").addEventListener("submit", async (e) => {
   if (!username || !password) return say(form, "Fill in both fields.", "error");
 
   const done = busy(form, "Creating account…");
-  const { error } = await supabase.from("authdata").insert([{ username, password }]);
+  const { error } = await supabase.rpc("signup", { p_username: username, p_password: password });
   done();
 
   if (error) {

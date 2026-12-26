@@ -14,11 +14,22 @@
 <body>
   <header class="site-header wrap">
     <a class="brand" href="admin.html"><span class="brand-mark" aria-hidden="true"></span>PDFNiba</a>
-    <button id="logout" class="btn quiet" type="button">Log out</button>
+    <button id="logout" class="btn quiet" type="button" hidden>Log out</button>
   </header>
 
   <main class="wrap narrow">
     <h1 class="page-title">Manage notes</h1>
+
+    <form id="signin-form" class="sheet stack">
+      <label for="admin-email">Admin email</label>
+      <input id="admin-email" type="email" autocomplete="username" required>
+      <label for="admin-password">Password</label>
+      <input id="admin-password" type="password" autocomplete="current-password" required>
+      <button class="btn" type="submit">Log in</button>
+      <p class="message" role="status"></p>
+    </form>
+
+    <div id="panel" hidden>
 
     <form id="upload-form" class="sheet stack">
       <label for="file-title">Note title</label>
@@ -34,6 +45,7 @@
 
     <h2>Published notes</h2>
     <div id="file-list" aria-live="polite"><p class="state">Loading notes…</p></div>
+    </div>
   </main>
 
   <footer class="site-footer wrap">

@@ -1,12 +1,45 @@
 import { supabase } from "./supabase.js";
-import { say, busy, el, safeUrl, groupByFolder, logout } from "./ui.js";
+import { say, busy, el, safeUrl, groupByFolder } from "./ui.js";
 
 const form = document.getElementById("upload-form");
 const list = document.getElementById("file-list");
 const value = (id) => document.getElementById(id).value.trim();
 const state = (text) => list.replaceChildren(el("p", { className: "state", textContent: text }));
 
-document.getElementById("logout").addEventListener("click", logout);
+const signin = document.getElementById("signin-form");
+const logoutButton = document.getElementById("logout");
+
+// The database rules are what protect the notes; this only picks which screen to show.
+async function openPanel() {
+  const { data: isAdmin } = await supabase.rpc("is_admin");
+  if (!isAdmin) return false;
+  signin.hidden = true;
+  document.getElementById("panel").hidden = false;
+  logoutButton.hidden = false;
+  loadFiles();
+  return true;
+}
+
+logoutButton.addEventListener("click", async () => {
+  await supabase.auth.signOut();
+  location.reload();
+});
+
+signin.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const done = busy(signin, "Logging in…");
+  const { error } = await supabase.auth.signInWithPassword({
+    email: value("admin-email"),
+    password: document.getElementById("admin-password").value,
+  });
+  const ok = !error && (await openPanel());
+  done();
+  if (error) return say(signin, "Couldn't log in: " + error.message, "error");
+  if (!ok) {
+    await supabase.auth.signOut();
+    say(signin, "This account isn't an admin.", "error");
+  }
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -55,4 +88,4 @@ async function loadFiles() {
   ));
 }
 
-loadFiles();
+openPanel();
