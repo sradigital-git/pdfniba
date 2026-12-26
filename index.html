@@ -320,8 +320,10 @@ async function switchTo(facing) {
   videoStream = newStream;
   videoEl = makeHiddenVideo(newStream);
   await videoEl.play().catch(() => {});
-  activeCamera = facing === "user" ? "" : "";
-  modeEl.textContent = facing === "user" ? "" : "";
+  activeCamera = facing === "user" ? "front" : "back";
+modeEl.textContent = facing === "user"
+  ? "Front camera"
+  : "Back camera";
 
   return true;
 }
