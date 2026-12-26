@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Your notes | PDFNiba</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hind+Siliguri:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="dashboard.js"></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="dashboard.html"><span class="brand-mark" aria-hidden="true"></span>PDFNiba</a>
+    <button id="logout" class="btn quiet" type="button">Log out</button>
+  </header>
+
+  <main class="wrap narrow">
+    <h1 class="page-title">Your notes</h1>
+
+    <div class="password">
+      <span>PDF password</span>
+      <code id="pdf-password">Educationblog24.com</code>
+      <button id="copy" class="btn quiet" type="button">Copy</button>
+    </div>
+
+    <label class="sr-only" for="search">Search notes</label>
+    <input id="search" type="search" placeholder="Search by note or folder name">
+
+    <div id="folder-list" aria-live="polite"><p class="state">Loading notes…</p></div>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>© 2026 PDFNiba. Built for students, by students.</p>
+    <p>Made in Bangladesh</p>
+  </footer>
+</body>
+</html>

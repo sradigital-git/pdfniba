@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDFNiba: HSC and admission study notes</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hind+Siliguri:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="script.js"></script>
+</head>
+<body>
+  <header class="site-header wrap"><a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"></span>PDFNiba</a></header>
+
+  <main class="wrap">
+    <div class="hero">
+      <div>
+        <h1>HSC and admission notes, sorted and ready</h1>
+        <p class="lead">Free study notes and question banks shared by students. Log in, open a folder and start reading.</p>
+      </div>
+
+      <section class="sheet" aria-label="Your account">
+        <div class="choices" role="group" aria-label="Choose an action">
+          <button type="button" class="choice" data-show="login-form" aria-pressed="true">Log in</button>
+          <button type="button" class="choice" data-show="signup-form" aria-pressed="false">Create account</button>
+        </div>
+
+        <form id="login-form" class="stack">
+          <label for="login-username">Email or phone number</label>
+          <input id="login-username" type="text" autocomplete="username" required>
+          <label for="login-password">Password</label>
+          <input id="login-password" type="password" autocomplete="current-password" required>
+          <button class="btn" type="submit">Log in</button>
+          <p class="message" role="status"></p>
+        </form>
+
+        <form id="signup-form" class="stack" hidden>
+          <label for="signup-username">Email or phone number</label>
+          <input id="signup-username" type="text" autocomplete="username" required>
+          <label for="signup-password">Password</label>
+          <input id="signup-password" type="password" autocomplete="new-password" required>
+          <button class="btn" type="submit">Create account</button>
+          <p class="message" role="status"></p>
+        </form>
+      </section>
+    </div>
+
+    <dl class="points">
+      <div><dt>Free to use</dt><dd>No fees and no subscription.</dd></div>
+      <div><dt>Organised by folder</dt><dd>Question banks and notes are grouped, so you can find a set quickly.</dd></div>
+      <div><dt>Works on your phone</dt><dd>Each note opens from Google Drive, on any device.</dd></div>
+    </dl>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>© 2026 PDFNiba. Built for students, by students.</p>
+    <p>Made in Bangladesh</p>
+  </footer>
+</body>
+</html>

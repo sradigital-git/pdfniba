@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Admin | PDFNiba</title>
+  <link rel="icon" href="favicon.ico">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Hind+Siliguri:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="admin.js"></script>
+</head>
+<body>
+  <header class="site-header wrap">
+    <a class="brand" href="admin.html"><span class="brand-mark" aria-hidden="true"></span>PDFNiba</a>
+    <button id="logout" class="btn quiet" type="button">Log out</button>
+  </header>
+
+  <main class="wrap narrow">
+    <h1 class="page-title">Manage notes</h1>
+
+    <form id="upload-form" class="sheet stack">
+      <label for="file-title">Note title</label>
+      <input id="file-title" required>
+      <label for="file-link">Google Drive link</label>
+      <input id="file-link" type="url" placeholder="https://drive.google.com/…" required>
+      <label for="file-folder">Folder</label>
+      <input id="file-folder" list="folders" placeholder="For example, Udvash HSC QB" required>
+      <datalist id="folders"></datalist>
+      <button class="btn" type="submit">Add note</button>
+      <p class="message" role="status"></p>
+    </form>
+
+    <h2>Published notes</h2>
+    <div id="file-list" aria-live="polite"><p class="state">Loading notes…</p></div>
+  </main>
+
+  <footer class="site-footer wrap">
+    <p>© 2026 PDFNiba. Built for students, by students.</p>
+    <p>Made in Bangladesh</p>
+  </footer>
+</body>
+</html>
