@@ -322,8 +322,8 @@ async function switchTo(facing) {
   await videoEl.play().catch(() => {});
   activeCamera = facing === "user" ? "front" : "back";
 modeEl.textContent = facing === "user"
-  ? "Front camera"
-  : "Back camera";
+  ? ""
+  : "B";
 
   return true;
 }
