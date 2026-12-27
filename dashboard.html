@@ -20,6 +20,9 @@
 
   <main class="wrap narrow">
     <h1 class="page-title">Your notes</h1>
+    <button id="openRecorder" type="button">
+  🎥 Study Recorder
+    </button>
 
     <div class="password">
       <span>PDF password</span>
@@ -31,6 +34,42 @@
     <input id="search" type="search" placeholder="Search by note or folder name">
 
     <div id="folder-list" aria-live="polite"><p class="state">Loading notes…</p></div>
+    
+<div id="recorderModal" class="recorder-modal" style="display:none;">
+
+  <div class="recorder-popup">
+
+    <button id="closeRecorder" class="close-recorder" type="button">
+      &times;
+    </button>
+
+    <h2>Study Session Recorder</h2>
+
+    <p id="status">Ready to record</p>
+    <p id="sub">Waiting to start...</p>
+    <p id="mode"></p>
+
+    <div id="dot" class="dot"></div>
+
+    <h3 id="time">00:00:00</h3>
+
+    <canvas id="preview"
+      style="width:100%; max-width:500px; display:none;">
+    </canvas>
+
+    <div class="recorder-buttons">
+      <button id="startRecording" type="button">
+        Start Recording
+      </button>
+
+      <button id="stopBtn" type="button" disabled>
+        Stop Recording
+      </button>
+    </div>
+
+  </div>
+</div>
+
   </main>
 
   <footer class="site-footer wrap">
