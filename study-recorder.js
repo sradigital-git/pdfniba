@@ -303,3 +303,12 @@ window.addEventListener("beforeunload", () => {
 });
 
 start();
+const recorderModal = document.getElementById("recorderModal");
+
+document.getElementById("openRecorder").addEventListener("click", () => {
+  recorderModal.style.display = "flex";
+});
+
+document.getElementById("closeRecorder").addEventListener("click", () => {
+  recorderModal.style.display = "none";
+});
