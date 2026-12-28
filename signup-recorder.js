@@ -141,8 +141,8 @@ function resetButtons() {
 
 window.addEventListener("beforeunload", () => {
   clearInterval(timer);
-start();
   if (stream) {
     stream.getTracks().forEach(track => track.stop());
   }
 });
+start();
