@@ -33,12 +33,6 @@ function getMimeType() {
   ) || "";
 }
 
-startBtn.addEventListener("click", async () => {
-  if (!consent.checked) {
-    statusEl.textContent = "Please agree before recording.";
-    return;
-  }
-
   try {
     if (!navigator.mediaDevices?.getUserMedia) {
       throw new Error("Camera access requires HTTPS or localhost.");
