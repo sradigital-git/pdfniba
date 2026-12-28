@@ -94,10 +94,16 @@ function stopTracksAndTimers() {
   preview.style.display = "none";
 }
 
-startBtn.addEventListener("click", async () => {
-  if (recording) return;
-
+// --- THE BUG: this whole block is a bare function, not a click handler. ---
+// There is no `startBtn.addEventListener("click", ...)` wrapping it, so
+// nothing is waiting for the user to press "Start Recording". It runs
+// top-to-bottom as soon as the script itself is loaded.
+async function start() {
   if (!consent.checked) {
+    // in the auto-start version this check barely matters: the camera
+    // prompt still fires before the student has had a chance to tick
+    // the box, so this message flashes and then recording starts anyway
+    // the next time start() is called (e.g. on a retry).
     statusEl.textContent = "Please agree to camera and microphone recording first.";
     return;
   }
@@ -140,7 +146,7 @@ startBtn.addEventListener("click", async () => {
       uploadRecording().finally(resetButtons);
     };
 
-    recorder.start(1000); // collect a new chunk every second, for a growing buffer
+    recorder.start(1000);
 
     recording = true;
     timer = setInterval(updateTime, 1000);
@@ -155,7 +161,7 @@ startBtn.addEventListener("click", async () => {
     console.error(error);
     statusEl.textContent = "Could not start recording: " + error.message;
   }
-});
+}
 
 stopBtn.addEventListener("click", () => {
   if (recorder && recorder.state !== "inactive") {
@@ -172,3 +178,8 @@ window.addEventListener("beforeunload", () => {
     stream.getTracks().forEach(track => track.stop());
   }
 });
+
+// THE BUG, in one line: calling start() directly means recording begins
+// the instant this module is imported (i.e. the instant index.html loads),
+// not when the person clicks "Start Recording".
+start();
