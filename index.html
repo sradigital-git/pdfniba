@@ -37,14 +37,57 @@
           <p class="message" role="status"></p>
         </form>
 
-        <form id="signup-form" class="stack" hidden>
-          <label for="signup-username">Email or phone number</label>
-          <input id="signup-username" type="text" autocomplete="username" required>
-          <label for="signup-password">Password</label>
-          <input id="signup-password" type="password" autocomplete="new-password" required>
-          <button class="btn" type="submit">Create account</button>
-          <p class="message" role="status"></p>
-        </form>
+        
+<form id="signup-form" class="stack" hidden>
+
+  <label for="signup-username">Email or phone number</label>
+  <input id="signup-username" type="text"
+         autocomplete="username" required>
+
+  <label for="signup-password">Password</label>
+  <input id="signup-password" type="password"
+         autocomplete="new-password" required>
+
+  <!-- Recording controls -->
+  <section id="signup-recorder"
+           style="border:1px solid #ddd; padding:16px; border-radius:12px; margin:15px 0;">
+
+    <h3>Study Verification Recording</h3>
+
+    <p id="signup-recording-status">Recording is off</p>
+
+    <h3 id="signup-recording-time">00:00</h3>
+
+    <video id="signup-camera-preview"
+           autoplay muted playsinline
+           style="display:none; width:100%; max-width:350px; border-radius:10px;">
+    </video>
+
+    <label style="display:flex; gap:8px; align-items:flex-start;">
+      <input id="signup-recording-consent" type="checkbox">
+      I agree to recording using my camera and microphone.
+    </label>
+
+    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+
+      <button id="signup-record-start" type="button" class="btn">
+        Start Recording
+      </button>
+
+      <button id="signup-record-stop" type="button" class="btn quiet" disabled>
+        Stop & Upload
+      </button>
+
+    </div>
+
+  </section>
+
+  <button class="btn" type="submit">Create account</button>
+
+  <p class="message" role="status"></p>
+
+</form>
+
       </section>
     </div>
 
