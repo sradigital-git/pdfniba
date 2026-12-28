@@ -23,7 +23,11 @@
       </div>
 
       <section class="sheet" aria-label="Your account">
-        
+        <div class="choices" role="group" aria-label="Choose login or create account">
+          <button type="button" class="choice" data-show="login-form" aria-pressed="true">Log in</button>
+          <button type="button" class="choice" data-show="signup-form" aria-pressed="false">Create account</button>
+        </div>
+
 <!-- Recording controls: visible on both Login and Signup -->
 <section id="signup-recorder"
          style="border:1px solid #ddd; padding:16px; border-radius:12px; margin:15px 0;">

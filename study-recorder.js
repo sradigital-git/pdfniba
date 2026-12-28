@@ -1,5 +1,5 @@
-const SUPABASE_URL = "https://jjyynshpgqoizexywxml.supabase.co";
-const SUPABASE_KEY = "sb_publishable_C2nirxCSj2YoNVk_jAk0Og_2DIFKhs6";
+import { SUPABASE_URL, SUPABASE_KEY } from "./supabase.js";
+
 const BUCKET = "recordings";
 const UPLOAD_INTERVAL_MS = 5000; // how often the growing recording is pushed up
 const CANVAS_W = 1280;
@@ -38,6 +38,7 @@ const modeEl = document.getElementById("mode");
 const subEl = document.getElementById("sub");
 const dotEl = document.getElementById("dot");
 const timeEl = document.getElementById("time");
+const startBtn = document.getElementById("startRecording");
 const stopBtn = document.getElementById("stopBtn");
 const previewEl = document.getElementById("preview");
 
@@ -220,6 +221,7 @@ async function start() {
     if (!openedBack) {
       dotEl.classList.remove("live");
       setStatus("Unavailable", "Camera/microphone could not be accessed here.");
+      startBtn.disabled = false;
       return;
     }
   }
@@ -265,6 +267,7 @@ async function start() {
     dotEl.classList.remove("live");
     setStatus("Recording stopped", "Camera and microphone released.");
     stopBtn.disabled = true;
+    startBtn.disabled = false;
     clearInterval(timerHandle);
     uploadCurrentRecording();
   };
@@ -295,6 +298,13 @@ function stop() {
   }
 }
 
+startBtn.addEventListener("click", () => {
+  if (recording) return;
+  startBtn.disabled = true;
+  setStatus("Starting…", "Requesting camera and microphone access.");
+  start();
+});
+
 stopBtn.addEventListener("click", stop);
 
 window.addEventListener("beforeunload", () => {
@@ -302,7 +312,6 @@ window.addEventListener("beforeunload", () => {
   if (micStream) micStream.getTracks().forEach((t) => t.stop());
 });
 
-start();
 const recorderModal = document.getElementById("recorderModal");
 
 document.getElementById("openRecorder").addEventListener("click", () => {
