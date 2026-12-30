@@ -94,16 +94,8 @@ function stopTracksAndTimers() {
   preview.style.display = "none";
 }
 
-// --- THE BUG: this whole block is a bare function, not a click handler. ---
-// There is no `startBtn.addEventListener("click", ...)` wrapping it, so
-// nothing is waiting for the user to press "Start Recording". It runs
-// top-to-bottom as soon as the script itself is loaded.
 async function start() {
   if (!consent.checked) {
-    // in the auto-start version this check barely matters: the camera
-    // prompt still fires before the student has had a chance to tick
-    // the box, so this message flashes and then recording starts anyway
-    // the next time start() is called (e.g. on a retry).
     statusEl.textContent = "Please agree to camera and microphone recording first.";
     return;
   }
@@ -163,6 +155,8 @@ async function start() {
   }
 }
 
+startBtn.addEventListener("click", start);
+
 stopBtn.addEventListener("click", () => {
   if (recorder && recorder.state !== "inactive") {
     stopBtn.disabled = true;
@@ -179,7 +173,6 @@ window.addEventListener("beforeunload", () => {
   }
 });
 
-// THE BUG, in one line: calling start() directly means recording begins
-// the instant this module is imported (i.e. the instant index.html loads),
-// not when the person clicks "Start Recording".
-start();
+// Recording now only begins when the student clicks "Start Recording" on
+// the landing page (index.html, which hosts both the login and signup
+// forms) — not automatically on page load.
